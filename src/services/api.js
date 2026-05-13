@@ -1,7 +1,10 @@
 import axios from 'axios';
 
-// Create axios instance
+const BASE_URL = 'https://backend-auth-gdiz.onrender.com/api';
+
+// Create axios instance with base URL
 const API = axios.create({
+  baseURL: BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -12,7 +15,7 @@ API.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('authToken');
     if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+      config.headers.Authorization = token;
     }
     return config;
   },

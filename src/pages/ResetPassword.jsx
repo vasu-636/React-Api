@@ -1,99 +1,104 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { forgotPassword, resetPassword, clearError, clearSuccess, resetOtpState } from '../redux/authSlice';
 import '../styles/Auth.css';
 
-function ResetPassword() {
-  const navigate = useNavigate();
+// ⚠️  OTP is static for now — any email will accept "1234"
+const STATIC_OTP = '1234';
 
-  // Step 1: Email verification
-  const [step, setStep] = useState(1);
+function ResetPassword() {
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const { loading, error } = useSelector((state) => state.auth);
+
+  const [step, setStep] = useState(1);   // 1 = send OTP  2 = verify OTP  3 = new password
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [localError, setLocalError] = useState('');
+  const [localSuccess, setLocalSuccess] = useState('');
 
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
-  const [loading, setLoading] = useState(false);
+  // Clear stale Redux state on mount; clean up on unmount
+  useEffect(() => {
+    dispatch(clearError());
+    dispatch(clearSuccess());
+    return () => dispatch(resetOtpState());
+  }, [dispatch]);
 
-  // Step 1: Send OTP
+  // ── Step 1: Send OTP via API ───────────────────────────────────────────────
   const handleSendOtp = async (e) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
+    setLocalError('');
+    setLocalSuccess('');
+    dispatch(clearError());
 
     if (!email) {
-      setError('Please enter your email address');
+      setLocalError('Please enter your email address');
       return;
     }
 
-    // Simulate sending OTP
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSuccess(`OTP has been sent to ${email}`);
+    const result = await dispatch(forgotPassword({ email }));
+    if (forgotPassword.fulfilled.match(result)) {
+      setLocalSuccess(`OTP sent to ${email}`);
       setStep(2);
-    }, 1500);
+    }
+    // error handled via Redux state
   };
 
-  // Step 2: Verify OTP
-  const handleVerifyOtp = async (e) => {
+  // ── Step 2: Verify OTP (static check = 1234) ──────────────────────────────
+  const handleVerifyOtp = (e) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
+    setLocalError('');
+    setLocalSuccess('');
 
     if (!otp) {
-      setError('Please enter the OTP');
+      setLocalError('Please enter the OTP');
       return;
     }
 
-    if (otp.length < 4) {
-      setError('OTP should be at least 4 digits');
+    if (otp !== STATIC_OTP) {
+      setLocalError('Invalid OTP. Please try again.');
       return;
     }
 
-    // Simulate verifying OTP
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSuccess('OTP verified successfully!');
-      setStep(3);
-    }, 1500);
+    setLocalSuccess('OTP verified successfully!');
+    setStep(3);
   };
 
-  // Step 3: Reset Password
+  // ── Step 3: Reset Password via API ────────────────────────────────────────
   const handleResetPassword = async (e) => {
     e.preventDefault();
-    setError('');
-    setSuccess('');
+    setLocalError('');
+    setLocalSuccess('');
+    dispatch(clearError());
 
     if (!newPassword || !confirmPassword) {
-      setError('All fields are required');
+      setLocalError('All fields are required');
       return;
     }
-
     if (newPassword !== confirmPassword) {
-      setError('Passwords do not match!');
+      setLocalError('Passwords do not match!');
       return;
     }
-
     if (newPassword.length < 6) {
-      setError('Password should be at least 6 characters long');
+      setLocalError('Password must be at least 6 characters');
       return;
     }
 
-    // Simulate resetting password
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setSuccess('Password reset successfully!');
-      setTimeout(() => {
-        navigate('/login');
-      }, 1000);
-    }, 1500);
+    const result = await dispatch(resetPassword({ email, otp, newPassword }));
+    if (resetPassword.fulfilled.match(result)) {
+      setLocalSuccess('Password reset successfully! Redirecting to login...');
+      setTimeout(() => navigate('/login'), 1500);
+    }
   };
 
-  // Step 1: Enter Email
+  // ── Shared error/success display ──────────────────────────────────────────
+  const displayError = localError || error;
+  const displaySuccess = localSuccess;
+
+  // ── Step 1 ─────────────────────────────────────────────────────────────────
   if (step === 1) {
     return (
       <div className="auth-container">
@@ -103,15 +108,15 @@ function ResetPassword() {
             Enter your email address to receive an OTP.
           </p>
 
-          {error && <div className="error-message">{error}</div>}
-          {success && <div className="success-message">✓ {success}</div>}
+          {displayError && <div className="error-message">{displayError}</div>}
+          {displaySuccess && <div className="success-message">✓ {displaySuccess}</div>}
 
           <form onSubmit={handleSendOtp}>
             <div className="form-group">
-              <label htmlFor="email">Email Address</label>
+              <label htmlFor="reset-email">Email Address</label>
               <input
                 type="email"
-                id="email"
+                id="reset-email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -132,7 +137,7 @@ function ResetPassword() {
     );
   }
 
-  // Step 2: Verify OTP
+  // ── Step 2 ─────────────────────────────────────────────────────────────────
   if (step === 2) {
     return (
       <div className="auth-container">
@@ -142,8 +147,8 @@ function ResetPassword() {
             Enter the OTP sent to <strong>{email}</strong>
           </p>
 
-          {error && <div className="error-message">{error}</div>}
-          {success && <div className="success-message">✓ {success}</div>}
+          {displayError && <div className="error-message">{displayError}</div>}
+          {displaySuccess && <div className="success-message">✓ {displaySuccess}</div>}
 
           <form onSubmit={handleVerifyOtp}>
             <div className="form-group">
@@ -153,15 +158,15 @@ function ResetPassword() {
                 id="otp"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
-                maxLength="6"
+                maxLength="4"
                 required
-                placeholder="Enter 6-digit OTP"
+                placeholder="Enter 4-digit OTP"
                 style={{ letterSpacing: '10px', fontSize: '24px', textAlign: 'center' }}
               />
             </div>
 
             <button type="submit" className="btn-primary" disabled={loading}>
-              {loading ? 'Verifying OTP...' : 'Verify OTP'}
+              Verify OTP
             </button>
           </form>
 
@@ -169,14 +174,8 @@ function ResetPassword() {
             Didn't receive OTP?{' '}
             <button
               type="button"
-              onClick={() => setStep(1)}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#667eea',
-                cursor: 'pointer',
-                textDecoration: 'underline',
-              }}
+              onClick={() => { setStep(1); setOtp(''); setLocalError(''); setLocalSuccess(''); dispatch(clearError()); }}
+              style={{ background: 'none', border: 'none', color: '#667eea', cursor: 'pointer', textDecoration: 'underline' }}
             >
               Resend
             </button>
@@ -186,56 +185,54 @@ function ResetPassword() {
     );
   }
 
-  // Step 3: Reset Password
-  if (step === 3) {
-    return (
-      <div className="auth-container">
-        <div className="auth-card">
-          <h1>Reset Password</h1>
-          <p style={{ color: '#666', marginBottom: '20px', textAlign: 'center', fontSize: '14px' }}>
-            Enter your new password below.
-          </p>
+  // ── Step 3 ─────────────────────────────────────────────────────────────────
+  return (
+    <div className="auth-container">
+      <div className="auth-card">
+        <h1>New Password</h1>
+        <p style={{ color: '#666', marginBottom: '20px', textAlign: 'center', fontSize: '14px' }}>
+          Enter your new password below.
+        </p>
 
-          {error && <div className="error-message">{error}</div>}
-          {success && <div className="success-message">✓ {success}</div>}
+        {displayError && <div className="error-message">{displayError}</div>}
+        {displaySuccess && <div className="success-message">✓ {displaySuccess}</div>}
 
-          <form onSubmit={handleResetPassword}>
-            <div className="form-group">
-              <label htmlFor="newPassword">New Password</label>
-              <input
-                type="password"
-                id="newPassword"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                required
-                placeholder="Enter new password"
-              />
-            </div>
+        <form onSubmit={handleResetPassword}>
+          <div className="form-group">
+            <label htmlFor="newPassword">New Password</label>
+            <input
+              type="password"
+              id="newPassword"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+              placeholder="Enter new password"
+            />
+          </div>
 
-            <div className="form-group">
-              <label htmlFor="confirmPassword">Confirm Password</label>
-              <input
-                type="password"
-                id="confirmPassword"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-                placeholder="Confirm password"
-              />
-            </div>
+          <div className="form-group">
+            <label htmlFor="confirmPassword">Confirm Password</label>
+            <input
+              type="password"
+              id="confirmPassword"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+              placeholder="Confirm new password"
+            />
+          </div>
 
-            <button type="submit" className="btn-primary" disabled={loading}>
-              {loading ? 'Resetting Password...' : 'Reset Password'}
-            </button>
-          </form>
+          <button type="submit" className="btn-primary" disabled={loading}>
+            {loading ? 'Resetting Password...' : 'Reset Password'}
+          </button>
+        </form>
 
-          <p className="auth-link">
-            Remember your password? <Link to="/login">Login here</Link>
-          </p>
-        </div>
+        <p className="auth-link">
+          Remember your password? <Link to="/login">Login here</Link>
+        </p>
       </div>
-    );
-  }
+    </div>
+  );
 }
 
 export default ResetPassword;

@@ -1,45 +1,53 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { forgotPassword, clearError, clearSuccess } from '../redux/authSlice';
 import '../styles/Auth.css';
 
 function ForgotPassword() {
+  const dispatch = useDispatch();
+  const { loading } = useSelector((state) => state.auth);
+
   const [email, setEmail] = useState('');
-  const [resetSent, setResetSent] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [localError, setLocalError] = useState('');
+
+  // Clear stale Redux success/error from previous actions on mount
+  useEffect(() => {
+    dispatch(clearError());
+    dispatch(clearSuccess());
+  }, [dispatch]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    setLocalError('');
+    dispatch(clearError());
 
-    if (!email) {
-      setError('Please enter your email address');
-      return;
+    if (!email) return;
+
+    const result = await dispatch(forgotPassword({ email }));
+    if (forgotPassword.fulfilled.match(result)) {
+      setSubmitted(true);
+    } else {
+      setLocalError(result.payload || 'Failed to send OTP. Please try again.');
     }
-
-    // Simulate sending reset email
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setResetSent(true);
-    }, 1500);
   };
 
-  if (resetSent) {
+  if (submitted) {
     return (
       <div className="auth-container">
         <div className="auth-card">
           <h1>Check Your Email</h1>
           <div className="success-message" style={{ marginBottom: '20px' }}>
-            ✓ Instructions sent to {email}
+            ✓ OTP sent to {email}
           </div>
           <p style={{ color: '#666', marginBottom: '20px', textAlign: 'center' }}>
-            We've sent password reset instructions to your email. 
-            Please follow the link and verify your OTP to reset your password.
+            We've sent a 4-digit OTP to your email. Use it on the Reset Password
+            page to create a new password.
           </p>
-          <Link 
-            to="/reset-password" 
-            className="btn-primary" 
+          <Link
+            to="/reset-password"
+            className="btn-primary"
             style={{ display: 'block', textAlign: 'center', textDecoration: 'none', padding: '12px' }}
           >
             Go to Reset Password
@@ -54,14 +62,14 @@ function ForgotPassword() {
       <div className="auth-card">
         <h1>Forgot Password</h1>
 
-        {error && <div className="error-message">{error}</div>}
+        {localError && <div className="error-message">{localError}</div>}
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label htmlFor="email">Email Address</label>
+            <label htmlFor="forgot-email">Email Address</label>
             <input
               type="email"
-              id="email"
+              id="forgot-email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -70,11 +78,11 @@ function ForgotPassword() {
           </div>
 
           <p style={{ color: '#666', fontSize: '14px', marginBottom: '20px' }}>
-            We'll send you an email with a link to reset your password.
+            We'll send a one-time OTP to your email address.
           </p>
 
           <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? 'Sending...' : 'Send Reset Instructions'}
+            {loading ? 'Sending OTP...' : 'Send OTP'}
           </button>
         </form>
 
